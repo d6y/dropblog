@@ -43,6 +43,11 @@ permalink: /colours
 </a>
 ```
 
+Dropblog saves the original image unchanged. It uses each attachment's MIME
+type to choose the extension for PNG, GIF, WebP, AVIF, HEIC, HEIF, BMP and
+TIFF. JPEGs and unrecognized image types keep the `.jpg` extension.
+Thumbnails are JPEGs made from the first frame or page.
+
 # Usage
 
 ```
@@ -133,9 +138,9 @@ The sequence of commands (once you have an app key and secret) is:
 
 ## Dependencies
 
-[imagemagik]: https://imagemagick.org/
-
-- You need `convert`, `mogrify` and `identify` from [Imagemagik] on your path.
+Put `magick` and `identify` from [ImageMagick 7](https://imagemagick.org/) on
+your path. Your installation needs a decoder for each image format you use.
+Run `cargo test -- --include-ignored` to include the thumbnail test.
 
 
 # Build notes

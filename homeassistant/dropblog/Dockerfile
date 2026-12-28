@@ -16,7 +16,8 @@ RUN cargo build --release
 
 FROM alpine:3.22 AS runtime
 
-RUN apk add --no-cache ca-certificates imagemagick imagemagick-heic imagemagick-jpeg jq tzdata
+RUN apk add --no-cache ca-certificates jq tzdata \
+    imagemagick imagemagick-heic imagemagick-jpeg imagemagick-tiff imagemagick-webp
 COPY --from=builder /app/target/release/dropblog /usr/local/bin/dropblog
 COPY run.sh /run.sh
 RUN chmod a+x /run.sh
