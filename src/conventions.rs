@@ -70,26 +70,72 @@ impl FileConventions {
         self.permalink.clone()
     }
 
-    pub fn attachment_filename(&self, count: usize) -> PathBuf {
-        let mut image_file = self.post_media_dir.clone();
-        image_file.push(format!("{}-{}.{}", self.stem, count, "jpg"));
-        image_file
+    pub fn attachment_paths(&self, count: usize, mimetype: &str) -> (PathBuf, String) {
+        // Only allow known extensions in paths derived from email headers.
+        let extension = match mimetype {
+            "image/png" | "image/x-png" => "png",
+            "image/gif" => "gif",
+            "image/webp" => "webp",
+            "image/avif" => "avif",
+            "image/heic" => "heic",
+            "image/heif" => "heif",
+            "image/bmp" | "image/x-ms-bmp" => "bmp",
+            "image/tiff" => "tiff",
+            // Preserve existing names for JPEGs and unrecognized image types.
+            _ => "jpg",
+        };
+        self.media_paths(format!("{}-{}.{}", self.stem, count, extension))
     }
 
-    pub fn attachment_url(&self, count: usize) -> String {
-        format!("{}/{}-{}.{}", &self.post_media_url, self.stem, count, "jpg")
+    pub fn thumbnail_paths(&self, count: usize) -> (PathBuf, String) {
+        self.media_paths(format!("{}-{}-thumb.jpg", self.stem, count))
     }
 
-    pub fn attachment_thumb_path(&self, count: usize) -> PathBuf {
-        let mut image_file = self.post_media_dir.clone();
-        image_file.push(format!("{}-{}-thumb.{}", self.stem, count, "jpg"));
-        image_file
-    }
-
-    pub fn attachment_thumb_url(&self, count: usize) -> String {
-        format!(
-            "{}/{}-{}-thumb.{}",
-            &self.post_media_url, self.stem, count, "jpg"
+    fn media_paths(&self, name: String) -> (PathBuf, String) {
+        (
+            self.post_media_dir.join(&name),
+            format!("{}/{}", self.post_media_url, name),
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chrono::TimeZone;
+
+    #[test]
+    fn attachment_paths_use_the_same_extension_on_disk_and_in_urls() {
+        let root = tempfile::tempdir().unwrap();
+        fs::create_dir(root.path().join("media")).unwrap();
+        let date = Utc.with_ymd_and_hms(2020, 1, 15, 0, 0, 0).unwrap();
+        let paths = FileConventions::new(root.path(), "media", "posts", &date, "test").unwrap();
+
+        for (mimetype, extension) in [
+            ("image/jpeg", "jpg"),
+            ("image/png", "png"),
+            ("image/x-png", "png"),
+            ("image/gif", "gif"),
+            ("image/webp", "webp"),
+            ("image/avif", "avif"),
+            ("image/heic", "heic"),
+            ("image/heif", "heif"),
+            ("image/bmp", "bmp"),
+            ("image/x-ms-bmp", "bmp"),
+            ("image/tiff", "tiff"),
+            ("image/unknown", "jpg"),
+        ] {
+            let (file, url) = paths.attachment_paths(2, mimetype);
+            let expected = format!("media/2020/2020-01-15-test-2.{extension}");
+            assert_eq!(file, root.path().join(&expected));
+            assert_eq!(url, format!("/{expected}"));
+        }
+
+        let (file, url) = paths.thumbnail_paths(2);
+        assert_eq!(
+            file,
+            root.path().join("media/2020/2020-01-15-test-2-thumb.jpg")
+        );
+        assert_eq!(url, "/media/2020/2020-01-15-test-2-thumb.jpg");
     }
 }

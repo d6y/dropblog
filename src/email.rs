@@ -172,25 +172,26 @@ fn attachments(
     let mut images = Vec::new();
 
     for (count, part) in find_attachemnts(mail).iter().enumerate() {
-        let filename = conventions.attachment_filename(count);
+        let mimetype = part.ctype.mimetype.clone();
+        let (filename, relative_path) = conventions.attachment_paths(count, &mimetype);
         let bytes = part.get_body_raw()?;
         let _file = save_raw_body(&filename, bytes)?;
 
-        let thumb_filename = conventions.attachment_thumb_path(count);
+        let (thumb_filename, thumb_url) = conventions.thumbnail_paths(count);
         let (width, height) = thumbnail(&filename, &thumb_filename, width)?;
 
         let thumbnail = Thumbnail {
             file: thumb_filename,
-            relative_path: conventions.attachment_thumb_url(count),
+            relative_path: thumb_url,
             width,
             height,
         };
 
         images.push(Image {
             file: filename,
-            relative_path: conventions.attachment_url(count),
+            relative_path,
             thumbnail,
-            mimetype: mail.ctype.mimetype.clone(), //TODO: should be part.ctype
+            mimetype,
         });
     }
 
@@ -217,5 +218,46 @@ fn describe_child(prefix: &str, mail: &ParsedMail) {
     let indent = String::from("--") + prefix;
     for child in mail.subparts.iter() {
         describe_child(&indent, child);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    #[ignore = "requires ImageMagick 7"]
+    fn animated_attachment_keeps_its_original_and_has_one_jpeg_thumbnail() {
+        // A two-frame, 12 x 8 GIF inside a multipart message.
+        let mail = parse(concat!(
+            "Content-Type: multipart/mixed; boundary=part\r\n\r\n",
+            "--part\r\nContent-Type: image/gif\r\n",
+            "Content-Transfer-Encoding: base64\r\n\r\n",
+            "R0lGODlhDAAIAPAAAAAA/wAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQAAAAAACwAAAAA\r\n",
+            "DAAIAAACCISPqcvtD2MqACH5BAAAAAAALAAAAAAMAAgAgP+lAAAAAAIIhI+py+0PYyoAOw==\r\n",
+            "--part--\r\n",
+        ))
+        .unwrap();
+        let root = tempfile::tempdir().unwrap();
+        std::fs::create_dir(root.path().join("media")).unwrap();
+        let date = Utc.with_ymd_and_hms(2020, 1, 15, 0, 0, 0).unwrap();
+        let paths = FileConventions::new(root.path(), "media", "posts", &date, "test").unwrap();
+
+        let images = attachments(&paths, 6, &mail).unwrap();
+        assert_eq!(images.len(), 1);
+        let image = &images[0];
+        assert_eq!(image.mimetype, "image/gif");
+        assert_eq!(image.relative_path, "/media/2020/2020-01-15-test-0.gif");
+        assert_eq!(
+            std::fs::read(&image.file).unwrap(),
+            mail.subparts[0].get_body_raw().unwrap()
+        );
+        let thumb = &image.thumbnail;
+        assert_eq!(
+            thumb.relative_path,
+            "/media/2020/2020-01-15-test-0-thumb.jpg"
+        );
+        assert!(thumb.file.is_file());
+        assert_eq!((thumb.width, thumb.height), (6, 4));
     }
 }

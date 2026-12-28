@@ -3,8 +3,11 @@ use std::path::Path;
 use std::process::Command;
 
 pub fn thumbnail(source: &Path, target: &Path, width: u16) -> Result<(u16, u16), Error> {
+    // Without a frame selector ImageMagick writes a numbered JPEG per frame.
+    let mut first_frame = source.as_os_str().to_owned();
+    first_frame.push("[0]");
     let _convert_status = Command::new("magick")
-        .arg(source)
+        .arg(first_frame)
         .arg("-resize")
         .arg(width.to_string())
         .arg("-auto-orient")
